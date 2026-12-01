@@ -44,7 +44,7 @@ const ZH = `# ai-agent-bridge 安装指令（给 AI 编码 agent 执行）
    会话必读的。
 
 装好之后，读另一个工具的会话：
-- 有 MCP：调工具 session_latest（默认最新一轮；用 turns:"12-14" 或 "last:5" 指定轮次）
+- 有 MCP：调工具 session_latest（默认最新一轮；用 turns:"first:5"、"12-14" 或 "last:5" 指定轮次）
 - 没有 MCP：npx -y @tianemon/ai-agent-bridge latest --agent codex
 - 不知道是哪次：npx -y @tianemon/ai-agent-bridge list --since 24h
 
@@ -94,7 +94,7 @@ You have shell access. Run these in order; if any step exits non-zero, stop and 
 
 Once installed, to read another tool's session:
 
-- with MCP: call session_latest (defaults to the latest turn; select turns with "12-14" or "last:5")
+- with MCP: call session_latest (defaults to the latest turn; select turns with "first:5", "12-14", or "last:5")
 - without MCP: npx -y @tianemon/ai-agent-bridge latest --agent codex
 - not sure which session: npx -y @tianemon/ai-agent-bridge list --since 24h
 

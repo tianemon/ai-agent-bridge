@@ -215,7 +215,7 @@ const HELP_ZH = `aab —— 按轮次读取另一个 AI 编码工具的会话
   aab latest   读取最新一轮结论（可用 --turns 选轮次）
       --agent codex|claude|workbuddy|codebuddy|easymint|dsh|auto   默认 auto（所有来源里最新的）
       --session <id 前缀>                   直接锚定某次会话
-      --turns 12-14 | 12 | last:5 | from:30 | around:40±2   直接要某几轮（默认 last:1）
+      --turns 12-14 | 12 | first:5 | last:5 | from:30 | around:40±2   直接要某几轮（默认 last:1）
       --since 24h | 2026-10-23              只要这段时间内有活动的
       --project <路径>                      默认当前目录（会归到 git 根）
       --scope auto|project|global           默认 auto：本项目优先，找不到退全机并注明
@@ -249,7 +249,7 @@ Usage:
   aab latest   read the latest turn’s final answer by default
       --agent codex|claude|workbuddy|codebuddy|easymint|dsh|auto   default: auto (newest across all)
       --session <id prefix>             anchor to one specific session
-      --turns 12-14 | 12 | last:5 | from:30 | around:40±2   exact slice (default: last:1)
+      --turns 12-14 | 12 | first:5 | last:5 | from:30 | around:40±2   exact slice (default: last:1)
       --since 24h | 2026-10-23          only sessions active in this window
       --project <path>                  default: cwd (resolved to the git root)
       --scope auto|project|global       default auto: this project first, else whole machine (noted)

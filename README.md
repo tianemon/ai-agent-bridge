@@ -29,11 +29,13 @@ npx -y @tianemon/ai-agent-bridge doctor      # 能读到谁的会话、哪个客
 |---|---|
 | `15` | 第 15 轮 |
 | `12-14` | 第 12 到 14 轮 |
+| `first:5` | 第 1 到 5 轮 |
 | `last:5` | 最近 5 轮 |
 | `from:30` | 从第 30 轮读到最后 |
 | `around:40±2` | 第 40 轮及前后各 2 轮 |
 
 MCP 的 `session_latest` 和 `session_read` 使用相同的 `turns` 写法。每轮显示适配器识别的最终答复，保留原文。会话标题和轮次编号用于定位。
+`first:N` 从第 1 轮读到第 N 轮。N 是正整数，超过总轮数时读到最后一轮。输出过长时会标注截断，可用 CLI 的 `--max-chars` 或 MCP 的 `maxChars` 调整上限（最高 20000 字符），或分段读取。
 
 ## 安装
 
@@ -197,6 +199,7 @@ aab list --since 24h                     # 时间、工具、项目、id、体�
 aab latest --agent codex                 # 最新结论
 aab latest --agent codex --turns last:3 # 最近三轮
 aab latest --turns 40-41                 # 精确区间
+aab latest --turns first:5               # 从第 1 轮读到第 5 轮
 aab latest --turns last:5                # 最近 5 轮
 aab latest --turns from:60               # 第 60 轮至末尾
 aab latest --turns "around:40±2"         # 第 40 轮前后窗口（默认跨度 3）

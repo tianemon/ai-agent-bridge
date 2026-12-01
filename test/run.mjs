@@ -487,28 +487,38 @@ check("重复执行 install 不会累积 TOML 段落", () => {
   return "1 段，旧名已清";
 });
 
-check("turns 语法：range / last / from / around", () => {
+check("turns 语法：range / first / last / from / around", () => {
   const eq = (a, b) => JSON.stringify(parseTurns(a)) === JSON.stringify(b);
   if (!eq("12-14", { from: 12, to: 14 })) throw new Error("区间解析错");
   if (!eq("12", { from: 12, to: 12 })) throw new Error("单轮解析错");
+  if (!eq("first:5", { from: 1, to: 5 })) throw new Error("first 解析错");
+  if (!eq("FIRST:1", { from: 1, to: 1 })) throw new Error("first 大写解析错");
   if (!eq("last:5", { last: 5 })) throw new Error("last 解析错");
   if (!eq("from:30", { from: 30 })) throw new Error("from 解析错");
   if (!eq("around:40±2", { around: 40, span: 2 })) throw new Error("around 解析错");
   if (parseTurns("第几轮") !== null) throw new Error("非法输入应返回 null");
-  return "5 种写法 + 非法输入";
+  return "6 种写法 + 大小写和非法输入";
 });
 
-check("from: 渲染到最后一轮，around: 渲染前后窗口", () => {
+check("first: 从第一轮开始，from: 到最后一轮，around: 取前后窗口", () => {
   const t = (i, user, finals) => ({ i, user, userTs: "", finals, narration: [], tools: [], files: [] });
   const s = {
     agent: "codex", id: "x", cwd: "/tmp", mtimeMs: 0, files: [{ file: "a", mtimeMs: 0, size: 1 }], compaction: [],
     turns: Array.from({ length: 10 }, (_, k) => t(k + 1, `需求${k + 1}`, [`结论${k + 1}`])),
   };
+  const first = renderTurns(s, parseTurns("first:3"));
+  if (!/(第 )?1-3/.test(first) || !first.includes("结论1") || !first.includes("结论3") || first.includes("结论4")) {
+    throw new Error(`first: 渲染错：${first}`);
+  }
+  const beyond = renderTurns(s, parseTurns("first:20"));
+  if (!/(第 )?1-10/.test(beyond) || !beyond.includes("结论10")) throw new Error(`first: 越界处理错：${beyond}`);
+  const zero = renderTurns(s, parseTurns("first:0"));
+  if (!/无效|invalid/.test(zero) || zero.includes("结论")) throw new Error(`first:0 应提示无效：${zero}`);
   const from = renderTurns(s, parseTurns("from:8"));
   if (!/(第 )?8-10/.test(from)) throw new Error(`from: 渲染错：${from.slice(0, 60)}`);
   const around = renderTurns(s, parseTurns("around:5±1"));
   if (!/(第 )?4-6/.test(around)) throw new Error(`around: 渲染错：${around.slice(0, 60)}`);
-  return "from:8 → 8-10，around:5±1 → 4-6";
+  return "first:3 → 1-3，first:20 → 1-10，from:8 → 8-10，around:5±1 → 4-6";
 });
 
 check("能区分开发态 / 安装态 / npx", () => {
@@ -1088,9 +1098,9 @@ check("doctor 列出 DeepSeek Harness 并报 profile 覆盖数", () => {
 });
 
 /* ── MCP ── */
-function mcpRoundtrip(payloads, waitMs = 3500, cwd = os.homedir()) {
+function mcpRoundtrip(payloads, waitMs = 3500, cwd = os.homedir(), env = {}) {
   return new Promise((resolve) => {
-    const p = spawn(NODE, [SB, "mcp"], { cwd, env: { ...process.env, AAB_LANG: "zh" } });
+    const p = spawn(NODE, [SB, "mcp"], { cwd, env: { ...process.env, ...env, AAB_LANG: "zh" } });
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     for (const x of payloads) p.stdin.write(JSON.stringify(x) + "\n");
@@ -1191,6 +1201,54 @@ await mcpCheck("MCP 两个读取工具默认最新一轮，也可指定轮次", 
     if (!expected.test(text)) throw new Error(`${name}: ${text.slice(0, 140)}`);
   }
   return "两个入口都支持默认最新一轮和指定轮次";
+});
+
+await mcpCheck("first: 经 CLI 和 MCP 读取指定的前几轮", async () => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "aab-first-turns-"));
+  const codexHome = path.join(fixture, "codex");
+  const sessionDir = path.join(codexHome, "sessions", "2026", "12", "01");
+  const sessionId = "aab-first-fixture";
+  try {
+    fs.mkdirSync(sessionDir, { recursive: true });
+    const records = [{ type: "session_meta", payload: { id: sessionId, cwd: fixture } }];
+    for (let i = 1; i <= 3; i++) {
+      records.push(
+        { type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", content: `question-${i}` } } },
+        { type: "event_msg", payload: { type: "item_completed", item: { type: "AgentMessage", phase: "commentary", content: `narration-${i}` } } },
+        { type: "event_msg", payload: { type: "item_completed", item: { type: "AgentMessage", phase: "final_answer", content: `answer-${i}` } } }
+      );
+    }
+    fs.writeFileSync(path.join(sessionDir, "rollout-first.jsonl"), records.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    fs.writeFileSync(path.join(codexHome, "session_index.jsonl"), JSON.stringify({ id: sessionId, thread_name: "fixture", updated_at: "2026-12-01T00:00:00Z" }) + "\n");
+    const env = { HOME: fixture, CODEX_HOME: codexHome };
+    const assertFirstTwo = (text) => {
+      has(text, "【第 1-2 轮 · 共 3 轮】");
+      has(text, "answer-1");
+      has(text, "answer-2");
+      if (/answer-3|question-|narration-/.test(text)) throw new Error(`返回了范围外或非结论内容：${text}`);
+    };
+    for (const command of ["latest", "read"]) {
+      const r = spawnSync(NODE, [SB, command, "--agent", "codex", "--session", sessionId, "--turns", "first:2"], {
+        cwd: fixture, encoding: "utf8", timeout: 30000, env: { ...process.env, ...env, AAB_LANG: "zh" },
+      });
+      if (r.status !== 0) throw new Error(`${command}: ${r.stderr}`);
+      assertFirstTwo(r.stdout);
+    }
+
+    const requests = ["session_latest", "session_read"].map((name, id) => ({
+      jsonrpc: "2.0", id, method: "tools/call",
+      params: { name, arguments: { agent: "codex", session: sessionId, turns: "first:2" } },
+    }));
+    const responses = await mcpRoundtrip(requests, 2500, fixture, env);
+    for (const [id, request] of requests.entries()) {
+      const result = responses.find((r) => r.id === id)?.result;
+      if (!result || result.isError) throw new Error(`${request.params.name}: ${JSON.stringify(result)}`);
+      assertFirstTwo(result.content[0].text);
+    }
+    return "两种 CLI 命令与两个 MCP 工具均返回第 1 至 2 轮结论";
+  } finally {
+    fs.rmSync(fixture, { recursive: true, force: true });
+  }
 });
 
 await mcpCheck("未知工具返回 isError", async () => {

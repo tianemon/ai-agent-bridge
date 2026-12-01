@@ -27,7 +27,7 @@ export function parseSince(spec) {
 }
 
 /**
- * "12" / "12-14" / "last:3" / "from:30" / "around:40±2" → {from,to} | {last} | {around,span}
+ * "12" / "12-14" / "first:3" / "last:3" / "from:30" / "around:40±2" → {from,to} | {last} | {around,span}
  * 单轮也按区间处理，渲染层统一走一条路径。
  */
 export function parseTurns(spec) {
@@ -38,6 +38,9 @@ export function parseTurns(spec) {
     return Number.isFinite(from) ? { from, to: Number.isFinite(to) ? to : from } : null;
   }
   const s = String(spec).trim();
+  // first:5 → 第 1 至第 5 轮
+  const first = s.match(/^first:(\d+)$/i);
+  if (first) return { from: 1, to: Number(first[1]) };
   const last = s.match(/^(?:last:|-)(\d+)$/i);
   if (last) return { last: Number(last[1]) };
   // from:30 → 第 30 轮到最新

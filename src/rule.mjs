@@ -28,6 +28,7 @@ const ZH = `### 读其它 AI 工具的会话（aab）
 |---|---|
 | 「查看 codex 会话」「codex 那边做到哪了」 | \`session_latest(agent="codex")\` |
 | 「接着 codex 最新会话继续做」「继续上一个会话」 | 同上；需要往前看时可指定 \`turns="last:5"\` |
+| 「从头读到第 5 轮」 | \`session_latest(turns="first:5")\`；已知会话 id 时用 \`session_read\` |
 | 不确定是哪一次 | \`session_list\` 先列（可 \`scope="global"\`） |
 | 已知是哪一次（有 id 前缀） | \`session_read(agent="codex", session="01a176fa")\` |
 | 只差一个细节 | \`session_grep("关键词")\`（命中带轮次号，再用 \`session_read(turns=<轮次>)\` 取上下文），别整篇导出 |
@@ -48,6 +49,7 @@ session sqlite by hand** — a single thread can exceed 50MB and will blow up th
 |---|---|
 | "read the codex session", "where did codex get to" | \`session_latest(agent="codex")\` |
 | "continue where codex left off", "pick up the previous session" | same; for more turns, use \`turns="last:5"\` |
+| "read from the beginning through turn 5" | \`session_latest(turns="first:5")\`; use \`session_read\` with a known id |
 | not sure which session | \`session_list\` first (\`scope="global"\` when needed) |
 | know the session id/prefix | \`session_read(agent="codex", session="01a176fa")\` |
 | one specific detail | \`session_grep("keyword")\` (hits carry the turn number; follow with \`session_read(turns=<N>)\`), never dump the whole conversation |

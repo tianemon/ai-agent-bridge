@@ -28,11 +28,13 @@ The installed command is `aab` (alias `agent-bridge`). No dependencies; Node ≥
 |---|---|
 | `15` | Turn 15 |
 | `12-14` | Turns 12 through 14 |
+| `first:5` | Turns 1 through 5 |
 | `last:5` | The last five turns |
 | `from:30` | Turn 30 through the end |
 | `around:40±2` | Turn 40 and two turns on either side |
 
 The MCP tools `session_latest` and `session_read` accept the same `turns` syntax. Each turn displays the final answer identified by its adapter, preserving the source text. The session title and turn numbers help locate the answer.
+`first:N` reads from turn 1 through turn N, where N is positive. It stops at the final turn if N exceeds the session length. Long output is marked as clipped; adjust `--max-chars` for CLI or `maxChars` for MCP (up to 20,000 characters), or read smaller ranges.
 
 ## Install
 
@@ -203,6 +205,7 @@ aab list --since 24h                     # time, tool, project, id, size, title
 aab latest --agent codex                 # newest conclusion
 aab latest --agent codex --turns last:3 # last three turns
 aab latest --turns 40-41                 # exact range
+aab latest --turns first:5               # turns 1 through 5
 aab latest --turns last:5                # last five turns
 aab latest --turns from:60               # turn 60 to the end
 aab latest --turns "around:40±2"         # window around turn 40 (span 3 by default)

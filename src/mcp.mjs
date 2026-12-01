@@ -52,7 +52,7 @@ const INSTRUCTIONS = [
     "「继续上一个会话」「接手之前的活」——都直接调 session_latest，不要先去 find 或 grep jsonl。",
   'English triggers: "read the latest codex session", "read the workbuddy session", ',
   '"pick up what the other tool was doing", "continue where codex left off". ',
-  "Read the latest turn by default. Pass turns to select specific turns, and pass agent when the user names a tool. ",
+  "Read the latest turn by default. Use turns first:5 to start at turn 1, or select other turns; pass agent when the user names a tool. ",
   "Routing: unknown session -> session_list; known id/prefix -> session_read; one specific detail -> ",
   "session_grep (hits carry the turn number, then session_read with turns=<N>; newest sessions first, so ",
   "pass agent/since when the current session eats the limit). ",
@@ -100,7 +100,7 @@ const TOOLS = [
         turns: {
           type: "string",
           description:
-            "selection (default last:1): 12-14 range | 12 single | last:5 last five | from:30 from turn 30 | around:40±2 window",
+            "selection (default last:1): first:5 turns 1-5 | 12-14 range | 12 single | last:5 last five | from:30 from turn 30 | around:40±2 window",
         },
         maxChars: {
           type: "integer",
@@ -160,7 +160,7 @@ const TOOLS = [
         turns: {
           type: "string",
           description:
-            "selection (default last:1): 12-14 range | 12 single | last:5 last five | from:30 from turn 30 | around:40±2 window",
+            "selection (default last:1): first:5 turns 1-5 | 12-14 range | 12 single | last:5 last five | from:30 from turn 30 | around:40±2 window",
         },
         maxChars: { type: "integer", minimum: 200, maximum: 20000 },
         project: { type: "string", description: "absolute project path; empty = cwd (subdirectories resolve to the git root)" },

@@ -1,6 +1,6 @@
 # ai-agent-bridge
 
-**[English](README.en.md)**
+**[English](https://github.com/tianemon/ai-agent-bridge/blob/main/README.en.md)**
 
 读取另一个 AI 编码工具的会话：**默认读取最新一轮的结论，可指定轮次**。
 
@@ -12,14 +12,16 @@
 
 典型场景：A 工具的额度用完了，让 B 读 A 的最后状态、由 **B 自己接着干**——不要去 resume A。
 
-会话数据只读；唯一写入的是各客户端的 MCP 配置，由 `install` 完成，可用 `--dry-run` 预览。
+会话数据只读。`install` 会更新客户端 MCP 配置、按需创建备份，并记录 WorkBuddy 注册状态；可用 `--dry-run` 预览。
 
 ```bash
-npx -y @tianemon/ai-agent-bridge install     # 探测本机已装的客户端并写入 MCP 配置
-npx -y @tianemon/ai-agent-bridge doctor      # 能读到谁的会话、哪个客户端已挂上
+npm install -g @tianemon/ai-agent-bridge  # 全局安装
+aab install --dry-run                    # 预览自动注册
+aab install                              # 给检测到的客户端注册 MCP
+aab doctor                               # 检查会话来源和注册状态
 ```
 
-安装后命令为 `aab`，别名 `agent-bridge`。零依赖，Node ≥ 18。
+全局安装后命令为 `aab`，别名 `agent-bridge`。零依赖，Node ≥ 18。
 
 ## 按轮次读取
 
@@ -34,8 +36,9 @@ npx -y @tianemon/ai-agent-bridge doctor      # 能读到谁的会话、哪个客
 | `from:30` | 从第 30 轮读到最后 |
 | `around:40±2` | 第 40 轮及前后各 2 轮 |
 
-MCP 的 `session_latest` 和 `session_read` 使用相同的 `turns` 写法。每轮显示适配器识别的最终答复，保留原文。会话标题和轮次编号用于定位。
-`first:N` 从第 1 轮读到第 N 轮。N 是正整数，超过总轮数时读到最后一轮。输出过长时会标注截断，可用 CLI 的 `--max-chars` 或 MCP 的 `maxChars` 调整上限（最高 20000 字符），或分段读取。
+MCP 的 `session_latest` 和 `session_read` 使用相同的 `turns` 写法。每轮显示适配器识别的最后一条答复文本。部分来源没有区分最终答复和进度消息的标记，最后一条文本也可能是进度。会话标题可能取自用户提问。
+
+`first:N` 从第 1 轮读到第 N 轮。N 是正整数，超过总轮数时读到最后一轮。单轮默认最多 4200 字符，多轮默认最多 9000 字符；超出时保留头尾并标注截断，中间轮次可能被截去。可用 CLI 的 `--max-chars` 或 MCP 的 `maxChars` 调整上限（最高 20000 字符），也可分段读取。
 
 ## 安装
 
@@ -50,30 +53,29 @@ agent 会自己完成：
 
 1. `npx -y @tianemon/ai-agent-bridge install` — aab 自动写**已适配**的客户端（EasyMint、DeepSeek Harness 全部
    profile、WorkBuddy、Codex、Claude Code）
-2. `aab doctor` — 看「能装」一节，确认自己所在的客户端是否已注册
-3. **没适配自己的工具** → 自己把 stdio MCP 写进本工具的配置目录（agent 知道自己是哪个工具）：
-   `command = <node 绝对路径>`，`args = ["<aab 安装路径>/bin/aab.mjs", "mcp"]`，然后重启它
+2. `npx -y @tianemon/ai-agent-bridge doctor` — 看「能装」一节，确认自己所在的客户端是否已注册
+3. **没适配自己的工具** → 全局安装后，根据 `aab doctor` 中的 node 和 script 路径将 stdio MCP 写进该客户端的配置目录，然后重启它
 
-`aab prompt` 打印同一份指令（中英跟随系统语言），可直接粘给 agent。
+`aab prompt` 打印安装和使用指引（中英跟随系统语言），可直接粘给 agent。
 
 ### 手动安装
 
-`install` 只写本机确实存在的客户端配置，写入前备份，可重复执行。能自动写的宿主：EasyMint、DeepSeek
-Harness（全部 profile）、WorkBuddy、Codex、Claude Code。
+`install` 默认探测本机客户端，也可显式指定目标；写入前会按需备份，可重复执行。能自动写的宿主：EasyMint、DeepSeek Harness（检测到的全部 profile）、WorkBuddy、Codex、Claude Code。
 
 ```bash
-npx -y @tianemon/ai-agent-bridge install --dry-run          # 只打印要写什么
-npx -y @tianemon/ai-agent-bridge install --agent codex,claude  # 限定客户端
-npx -y @tianemon/ai-agent-bridge install easymint           # 只写 EasyMint（等价 --agent easymint）
-aab prompt                                                  # 打印可交给 agent 执行的指令
+aab install --dry-run                 # 只打印要写什么
+aab install --agent codex,claude      # 限定客户端
+aab install easymint                  # 只写 EasyMint（等价 --agent easymint）
+aab prompt                            # 打印可交给 agent 执行的指令
 ```
 
-不安装也可以直接运行 `node <repo>/bin/aab.mjs <命令>`。
+也可以用 `npx -y @tianemon/ai-agent-bridge <命令>` 临时运行，或直接运行 `node <repo>/bin/aab.mjs <命令>`。从 npx 缓存运行 `install` 时，注册项使用 `npx` 启动 MCP，客户端的 PATH 需要能找到它。
 
-从源码使用时先打包再安装，不使用符号链接：
+从源码打包安装时使用实际生成的包名。以下是 macOS/Linux 示例，将 `x.y.z` 换成 `package.json` 中的版本：
 
 ```bash
-npm pack && npm i -g ./tianemon-ai-agent-bridge-<版本>.tgz
+npm run pack
+npm install -g /tmp/tianemon-ai-agent-bridge-x.y.z.tgz
 aab install          # 让各家配置指向新路径
 ```
 
@@ -104,6 +106,7 @@ DSH 这类按 profile 分目录的客户端，把配置写进对应 profile 的�
 ## 作为 MCP server
 
 服务形态是 `aab mcp`（stdio）。`install` 会写入配置；以下是手写形式，用于自行配置或客户端尚未覆盖的情况。
+以下路径是 macOS Homebrew 全局安装的示例；请用 `aab doctor` 的 node 和 script 实际路径替换。Windows 路径在 JSON 中需转义反斜杠，在 TOML 中可使用单引号包裹。
 
 > 终端宿主（Claude Code、Codex CLI）可用短命令 `aab mcp`；GUI 宿主（WorkBuddy、Codex Desktop）
 > 启动子进程时 `PATH` 可能被裁剪，需给绝对路径。
@@ -115,7 +118,7 @@ DSH 这类按 profile 分目录的客户端，把配置写进对应 profile 的�
   "mcpServers": {
     "aab": {
       "command": "/opt/homebrew/bin/node",
-      "args": ["/Users/you/dev/ai-agent-bridge/bin/aab.mjs", "mcp"]
+      "args": ["/opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs", "mcp"]
     }
   }
 }
@@ -126,17 +129,17 @@ DSH 这类按 profile 分目录的客户端，把配置写进对应 profile 的�
 ```toml
 [mcp_servers.aab]
 command = "/opt/homebrew/bin/node"
-args = ["/Users/you/dev/ai-agent-bridge/bin/aab.mjs", "mcp"]
+args = ["/opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs", "mcp"]
 startup_timeout_sec = 20
 ```
 
 **Claude Code**
 
 ```bash
-claude mcp add --scope user aab /opt/homebrew/bin/node /Users/you/dev/ai-agent-bridge/bin/aab.mjs mcp
+claude mcp add --scope user aab /opt/homebrew/bin/node /opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs mcp
 ```
 
-**EasyMint** — `<EASYMINT_HOME>/agent/mcp.json`（默认 `~/.easymint/agent/mcp.json`；旧位置 `~/.easymint/mcp.json` 里还有条目时沿用旧文件，不另建新文件）
+**EasyMint** — `<EASYMINT_HOME>/agent/mcp.json`（默认 `~/.easymint/agent/mcp.json`；新位置缺失或损坏且旧文件 `<EASYMINT_HOME>/mcp.json` 有条目时，沿用旧文件）
 
 ```json
 {
@@ -144,7 +147,7 @@ claude mcp add --scope user aab /opt/homebrew/bin/node /Users/you/dev/ai-agent-b
     "aab": {
       "type": "stdio",
       "command": "/opt/homebrew/bin/node",
-      "args": ["/Users/you/dev/ai-agent-bridge/bin/aab.mjs", "mcp"],
+      "args": ["/opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs", "mcp"],
       "description": "读取其它 AI 编码工具的会话"
     }
   }
@@ -162,13 +165,14 @@ claude mcp add --scope user aab /opt/homebrew/bin/node /Users/you/dev/ai-agent-b
         transport: stdio
         command: "/opt/homebrew/bin/node"
         args:
-          - "/Users/you/dev/ai-agent-bridge/bin/aab.mjs"
+          - "/opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs"
           - mcp
 ```
 
 改完重启桌面版（profile 在进程启动时读取）。
 
 工具：`session_latest`、`session_list`、`session_read`、`session_grep`、`session_agents`。
+注册或升级后退出并重启使用 MCP 的客户端，以重新加载工具列表和描述。
 
 ### WorkBuddy 需要手动确认一次
 
@@ -209,8 +213,7 @@ aab grep "paths-ignore" --agent claude --limit 3   # 命中带会话 id 与轮�
 aab rule                                 # 打印可粘进 CLAUDE.md / AGENTS.md 的常驻规则
 ```
 
-`grep` 的命中标注「第 N 轮」，可直接 `aab read --session <id> --turns N` 取上下文。达到条数上限时提示
-用 `--agent` / `--since` 缩小范围，扫描顺序为最近活动优先。
+`grep` 扫描筛选后最近活动的 8 个会话，命中标注「第 N 轮」。`--limit` 控制命中条数（最多 20），不会扩大扫描的会话数。可用 `--agent` / `--since` 缩小范围，再用 `aab read --session <id> --turns N` 读取对应轮次。
 
 ### 标题
 
@@ -221,13 +224,14 @@ aab rule                                 # 打印可粘进 CLAUDE.md / AGENTS.md
 | Codex | `<CODEX_HOME>/session_index.jsonl` 的 `thread_name` | 该文件追加写入：每次改名多一行，取 `updated_at` 最新的一条 |
 | WorkBuddy / CodeBuddy | 应用 SQLite 的 `sessions.title`、`sessions.custom_title` | `custom_title` 优先；行内为当前值 |
 | Claude Code / EasyMint | 无标题存储，取该会话第一个真实提问 | 不适用 |
+| DeepSeek Harness | 项目缓存或会话文件中的标题，缺失时取用户提问 | 使用读取到的标题 |
 
-兜底标题压成一行并跳过纯图片消息，因此首条为图片的会话没有标题（id 仍可用）。
+兜底标题压成一行并跳过纯图片消息。没有可用文本提问时，标题可能为空。WorkBuddy / CodeBuddy 在 SQLite 不可用时也回退到用户提问。
 
 `--known` 接受 JSON（工具、项目、会话、轮次区间、时间窗）。显式参数优先于 `known` 中同名字段；
 MCP 侧对应 `known` 与 `maxChars`。
 
-输出语言：`AAB_LANG=zh|en`，否则跟随 `LC_ALL` / `LANG`（默认英文）。会话正文不翻译，只换标签。
+输出语言：`AAB_LANG=zh|en`，否则跟随 `LC_ALL` / `LC_MESSAGES` / `LANG`（默认英文）。会话正文不翻译，只换标签。
 
 ### 常驻规则：`aab rule`
 
@@ -244,13 +248,15 @@ aab rule        # 打印片段；正文走 stdout，写入哪个文件的提示�
 
 ## 作用域
 
-默认**本项目**：工作目录归到 git 根。`--scope` 调整：
+`latest`、`list` 和 `grep` 支持 `--scope`。当前目录本身有项目标记或显式提供 `--project` 时，项目路径会归到 git 根；用户主目录和 aab 自身目录不会自动识别为项目。未识别出项目时，搜索范围是全机。
 
 | scope | 行为 |
 |---|---|
-| `auto`（默认） | 本项目优先；找不到时退到全机，并在输出中注明 |
-| `project` | 仅本项目，不回退，找不到报错 |
+| `auto`（默认） | 优先本项目，没有该来源的会话时回退全机；`latest` 会提示回退 |
+| `project` | 项目已识别时仅查该项目；未识别项目时仍查全机，需限定范围时请显式传 `--project` |
 | `global` | 全机 |
+
+`read` 使用 `--project` 或当前目录识别出的项目，不支持 `--scope`（CLI 传入后不会生效）。跨项目按 ID 查找可用 `aab latest --session <id> --scope global --turns first:5`。
 
 ## 支持的工具
 
@@ -264,8 +270,8 @@ aab rule        # 打印片段；正文走 stdout，写入哪个文件的提示�
 | DeepSeek Harness | `<home>/.dsh/sessions/--<slug>--/session-<uuid>/session.v4.jsonl.zstd` | `DSH_HOME` |
 
 WorkBuddy 与 CodeBuddy 使用同一套写入器（transcript 含 `__codebuddyLocal` 字段），由一个适配器覆盖：
-`type:"message"` 配 `input_text` / `output_text` 块，`function_call` / `function_call_result` /
-`reasoning` / `file-history-snapshot` 行跳过。WorkBuddy 将用户提问包在 `<system-reminder>` 信封中，
+`type:"message"` 配 `input_text` / `output_text` 块，`function_call` 用于提取调用信息，工具结果、
+思考和文件快照不作为答复输出。WorkBuddy 将用户提问包在 `<system-reminder>` 信封中，
 实际文本位于 `<user_query>` 内。
 
 DeepSeek Harness 的会话是**多帧 zstd**（每次追加一个 frame，单条会话实测 69 帧），需逐帧解压；同一会话
@@ -302,19 +308,18 @@ export default {
 
 ## 限制
 
-- **会话数据只读。** 不写任何工具的数据目录；唯一写入的是 MCP 配置（`install`，可预览）。
+- **会话数据只读。** `install` 会更新 MCP 配置及备份，并在需要时写入 `~/.aab/state.json`；可预览。
 - 单个会话可达数十 MB（本机实测 87 MB），按选定轮次返回结论。
-- Windows 未实测。目录 slug 的兜底逻辑假设 POSIX 路径；主判据是从文件读取 `cwd`，只影响头部缺
-  `cwd` 的会话。
-- `grep` 会在会话记录中搜索关键词，命中片段可能包含用户输入。
+- Windows 已验证全局安装、MCP 启动及跨盘符安装预览；其他场景尚未全面验证。目录 slug 的兜底逻辑假设 POSIX 路径；主判据是从文件读取 `cwd`，只影响头部缺 `cwd` 的会话。
+- `grep` 会搜索会话记录，命中片段可能包含用户输入或工具调用。
 - 仅中英两种输出语言。标签全部走 `src/i18n.mjs` 字典，英文模式下若有一条命令输出中文，测试会失败；
   增加语言只需补字典条目。
 - WorkBuddy 的信任确认无法自动化，`aab doctor` 只报告状态。
-- DeepSeek Harness 依赖 Node ≥ 22.15 内置的 zstd；更低版本会跳过这类会话，`aab doctor` 会写明原因。
+- DeepSeek Harness 需要 Node 的内置 zstd。该能力从 Node 22.15（22.x）和 23.8（23.x）开始提供，也适用于 24 及更新主版本；缺少该能力时会跳过这类会话，`aab doctor` 会写明原因。[Node.js zlib 文档](https://nodejs.org/api/zlib.html)
 
 ## 维护
 
-发版与安装规则见 [`docs/RELEASING.md`](docs/RELEASING.md)，要点见 [`AGENTS.md`](AGENTS.md)。
+发版与安装规则见 [`docs/RELEASING.md`](https://github.com/tianemon/ai-agent-bridge/blob/main/docs/RELEASING.md)，要点见 [`AGENTS.md`](https://github.com/tianemon/ai-agent-bridge/blob/main/AGENTS.md)。
 生产环境运行的是发布产物，不是本仓库源码。
 
 ## 许可

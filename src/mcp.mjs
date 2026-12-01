@@ -86,7 +86,7 @@ const TOOLS = [
       `「看看 claude 那边做到哪了」「接着 codex 最新会话继续做」「继续上一个会话」「接手之前的活」都走这个。` +
       'Use this for "read the latest codex session", "read the workbuddy session", "where did claude get to", ' +
       '"pick up what the other tool was doing", "continue where codex left off". ' +
-      "Returns final answers for selected turns. Omit turns for just the latest turn. " +
+      "Returns the last answer text for selected turns; some sources do not mark final answers separately from progress. Omit turns for just the latest turn. " +
       "If the user names a tool, pass agent=<tool>; if the session id is known, use session_read.",
     inputSchema: {
       type: "object",
@@ -110,12 +110,12 @@ const TOOLS = [
         },
         since: { type: "string", description: "only sessions active in this window, e.g. 24h / 7d / 2026-10-23" },
         session: { type: "string", description: "session id or prefix, to anchor one specific session" },
-        project: { type: "string", description: "absolute project path; empty = cwd (subdirectories resolve to the git root)" },
+        project: { type: "string", description: "absolute project path; empty uses cwd with a project marker, except home and the aab directory, otherwise searches globally" },
         scope: {
           type: "string",
           enum: ["auto", "project", "global"],
           default: "auto",
-          description: "project = this project only, error if none; auto = fall back to the whole machine (noted)",
+          description: "auto prefers an identified project then falls back globally; project restricts only if a project is identified; global searches all",
         },
         known: KNOWN_SCHEMA,
       },
@@ -133,14 +133,14 @@ const TOOLS = [
       type: "object",
       properties: {
         agent: { type: "string", enum: ["auto", ...AGENTS], default: "auto" },
-        project: { type: "string", description: "absolute project path; empty = cwd (subdirectories resolve to the git root)" },
+        project: { type: "string", description: "absolute project path; empty uses cwd with a project marker, except home and the aab directory, otherwise searches globally" },
         limit: { type: "integer", minimum: 1, maximum: 50, default: 15 },
         since: { type: "string", description: "only sessions active in this window, e.g. 24h / 7d / 2026-10-23" },
         scope: {
           type: "string",
           enum: ["auto", "project", "global"],
           default: "auto",
-          description: "project = this project only, error if none; auto = fall back to the whole machine (noted)",
+          description: "auto prefers an identified project then falls back globally; project restricts only if a project is identified; global searches all",
         },
         known: KNOWN_SCHEMA,
       },
@@ -151,7 +151,8 @@ const TOOLS = [
     description:
       `Read one specific session (by id prefix) from ${TOOL_LIST}, with the same turns selector. ` +
       "中文：已知是哪一次会话（有 id 或前缀）时用；或先 list/latest 拿到 id 再来读指定会话。" +
-      "Use it when you already know which session it is, or after session_latest gave you an id.",
+      "Use it when you already know which session it is, or after session_latest gave you an id. " +
+      "For an ID in another project, use session_latest with session=<id> and scope=global.",
     inputSchema: {
       type: "object",
       properties: {
@@ -163,7 +164,7 @@ const TOOLS = [
             "selection (default last:1): first:5 turns 1-5 | 12-14 range | 12 single | last:5 last five | from:30 from turn 30 | around:40±2 window",
         },
         maxChars: { type: "integer", minimum: 200, maximum: 20000 },
-        project: { type: "string", description: "absolute project path; empty = cwd (subdirectories resolve to the git root)" },
+        project: { type: "string", description: "absolute project path; empty uses cwd with a project marker, except home and the aab directory, otherwise searches globally" },
         known: KNOWN_SCHEMA,
       },
     },
@@ -171,8 +172,8 @@ const TOOLS = [
   {
     name: "session_grep",
     description:
-      `Keyword search / 搜索 inside recent sessions of ${TOOL_LIST} — up to 480 characters per hit, 8 hits by ` +
-      "default; reasoning blocks are never searched. Each hit carries the session id and turn number, so the " +
+      `Keyword search / 搜索 inside up to the eight most recently active sessions of ${TOOL_LIST} after filtering — ` +
+      "up to 480 characters per hit, 8 hits by default; recognized reasoning blocks are skipped. Each hit carries the session id and turn number, so the " +
       "follow-up is session_read(turns=<N>). Sessions are scanned newest-first; when the limit is reached, " +
       "narrow with agent=<tool> or since=<window>. 中文：需要确认具体关键词时用" +
       "（「那个会话里提过 X 吗」「搜一下报错原文」），别用它整篇导出会话。",
@@ -181,13 +182,13 @@ const TOOLS = [
       properties: {
         query: { type: "string" },
         agent: { type: "string", enum: ["auto", ...AGENTS], default: "auto" },
-        project: { type: "string", description: "absolute project path; empty = cwd (subdirectories resolve to the git root)" },
+        project: { type: "string", description: "absolute project path; empty uses cwd with a project marker, except home and the aab directory, otherwise searches globally" },
         since: { type: "string", description: "only sessions active in this window, e.g. 24h / 7d / 2026-10-23" },
         scope: {
           type: "string",
           enum: ["auto", "project", "global"],
           default: "auto",
-          description: "project = this project only, error if none; auto = fall back to the whole machine (noted)",
+          description: "auto prefers an identified project then falls back globally; project restricts only if a project is identified; global searches all",
         },
         limit: { type: "integer", minimum: 1, maximum: 20, default: 8 },
         known: KNOWN_SCHEMA,

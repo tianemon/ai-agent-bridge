@@ -217,8 +217,8 @@ const HELP_ZH = `aab —— 按轮次读取另一个 AI 编码工具的会话
       --session <id 前缀>                   直接锚定某次会话
       --turns 12-14 | 12 | first:5 | last:5 | from:30 | around:40±2   直接要某几轮（默认 last:1）
       --since 24h | 2026-10-23              只要这段时间内有活动的
-      --project <路径>                      默认当前目录（会归到 git 根）
-      --scope auto|project|global           默认 auto：本项目优先，找不到退全机并注明
+      --project <路径>                      显式指定项目；否则按当前目录的项目标记识别
+      --scope auto|project|global           默认 auto：已识别项目优先，未识别项目时查全机
       --max-chars N                         单次输出上限
       --known '<json>'                      调用方已知的信息（见下）
 
@@ -251,8 +251,8 @@ Usage:
       --session <id prefix>             anchor to one specific session
       --turns 12-14 | 12 | first:5 | last:5 | from:30 | around:40±2   exact slice (default: last:1)
       --since 24h | 2026-10-23          only sessions active in this window
-      --project <path>                  default: cwd (resolved to the git root)
-      --scope auto|project|global       default auto: this project first, else whole machine (noted)
+      --project <path>                  explicit project; otherwise use cwd when it has a project marker
+      --scope auto|project|global       default auto: prefer identified project; no project means global
       --max-chars N                     cap the output length
       --known '<json>'                  what the caller already knows (see below)
 

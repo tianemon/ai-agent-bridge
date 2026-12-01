@@ -11,14 +11,16 @@ Two separate concepts:
 
 Typical use: tool A runs out of quota; let B read A's last state and **carry on itself** — do not resume A.
 
-Session data is read-only; the only writes are the MCP client configs, made by `install` and previewable with `--dry-run`.
+Session data is read-only. `install` updates MCP client configs, creates backups when needed, and records WorkBuddy registration state. Preview changes with `--dry-run`.
 
 ```bash
-npx -y @tianemon/ai-agent-bridge install     # detect installed clients and write the MCP config
-npx -y @tianemon/ai-agent-bridge doctor      # which sessions are readable, which client is registered
+npm install -g @tianemon/ai-agent-bridge  # install globally
+aab install --dry-run                    # preview automatic registration
+aab install                              # register detected clients
+aab doctor                               # check session sources and registrations
 ```
 
-The installed command is `aab` (alias `agent-bridge`). No dependencies; Node ≥ 18.
+After a global install the command is `aab` (alias `agent-bridge`). No dependencies; Node ≥ 18.
 
 ## Reading by turn
 
@@ -33,8 +35,9 @@ The installed command is `aab` (alias `agent-bridge`). No dependencies; Node ≥
 | `from:30` | Turn 30 through the end |
 | `around:40±2` | Turn 40 and two turns on either side |
 
-The MCP tools `session_latest` and `session_read` accept the same `turns` syntax. Each turn displays the final answer identified by its adapter, preserving the source text. The session title and turn numbers help locate the answer.
-`first:N` reads from turn 1 through turn N, where N is positive. It stops at the final turn if N exceeds the session length. Long output is marked as clipped; adjust `--max-chars` for CLI or `maxChars` for MCP (up to 20,000 characters), or read smaller ranges.
+The MCP tools `session_latest` and `session_read` accept the same `turns` syntax. Each turn displays the last answer text identified by its adapter. Some sources do not mark final answers separately from progress, so the last text may be progress. A session title can come from a user prompt.
+
+`first:N` reads from turn 1 through turn N, where N is positive. It stops at the final turn if N exceeds the session length. The default limit is 4,200 characters for one turn and 9,000 for multiple turns. Clipped output preserves the beginning and end, so middle turns may be omitted. Adjust `--max-chars` for CLI or `maxChars` for MCP (up to 20,000 characters), or read smaller ranges.
 
 ## Install
 
@@ -49,32 +52,30 @@ The agent does the rest:
 
 1. `npx -y @tianemon/ai-agent-bridge install` — aab writes the config for the clients **it has adapted**
    (EasyMint, DeepSeek Harness all profiles, WorkBuddy, Codex, Claude Code)
-2. `aab doctor` — read the "installable" section to confirm its own client is registered
-3. **if its tool is not adapted** → add the stdio MCP entry to that tool's own config directory (the agent
-   knows what tool it is): `command = <absolute node path>`,
-   `args = ["<aab install path>/bin/aab.mjs", "mcp"]`, then restart it
+2. `npx -y @tianemon/ai-agent-bridge doctor` — read the "installable" section to confirm its own client is registered
+3. **if its tool is not adapted** → install globally, add a stdio MCP entry to that client's config using the node and script paths from `aab doctor`, then restart the client
 
-`aab prompt` prints the same instructions (in English or Chinese, following the system locale) and can be
+`aab prompt` prints installation and usage instructions (in English or Chinese, following the system locale) and can be
 pasted straight to an agent.
 
 ### Manual install
 
-`install` writes configuration only for clients actually present on the machine, backs up before writing, and
-is idempotent. Auto-written hosts: EasyMint, DeepSeek Harness (all profiles), WorkBuddy, Codex, Claude Code.
+`install` detects local clients by default and also accepts explicit targets. It creates backups when needed and is idempotent. Auto-written hosts: EasyMint, DeepSeek Harness (all detected profiles), WorkBuddy, Codex, Claude Code.
 
 ```bash
-npx -y @tianemon/ai-agent-bridge install --dry-run              # print what would be written
-npx -y @tianemon/ai-agent-bridge install --agent codex,claude   # limit to specific clients
-npx -y @tianemon/ai-agent-bridge install easymint               # EasyMint only (same as --agent easymint)
-aab prompt                                                      # print instructions an agent can follow
+aab install --dry-run                 # print what would be written
+aab install --agent codex,claude      # select specific clients
+aab install easymint                  # EasyMint only (same as --agent easymint)
+aab prompt                            # print instructions an agent can follow
 ```
 
-It also runs without installing: `node <repo>/bin/aab.mjs <command>`.
+It can also run temporarily with `npx -y @tianemon/ai-agent-bridge <command>` or directly with `node <repo>/bin/aab.mjs <command>`. When `install` runs from the npx cache, the MCP entry uses `npx`; the client must be able to find it on PATH.
 
-To run from source, pack and install a real copy rather than linking:
+To pack and install from source, use the generated package name. This macOS/Linux example uses `x.y.z` as the version from `package.json`:
 
 ```bash
-npm pack && npm i -g ./tianemon-ai-agent-bridge-<version>.tgz
+npm run pack
+npm install -g /tmp/tianemon-ai-agent-bridge-x.y.z.tgz
 aab install          # point the client configs at the new path
 ```
 
@@ -106,6 +107,7 @@ For profile-based clients such as DSH, write it into the profile's user override
 
 The server is `aab mcp` (stdio). `install` writes the configuration; the forms below are for manual setups or
 clients not covered yet.
+The paths below illustrate a macOS Homebrew global install; replace them with the node and script paths reported by `aab doctor`. Escape backslashes in JSON for Windows paths; TOML supports single-quoted literal paths.
 
 > Terminal hosts (Claude Code, Codex CLI) accept the short `aab mcp`; GUI hosts (WorkBuddy, Codex Desktop)
 > may spawn children with a minimal `PATH`, so give them an absolute path.
@@ -117,7 +119,7 @@ clients not covered yet.
   "mcpServers": {
     "aab": {
       "command": "/opt/homebrew/bin/node",
-      "args": ["/Users/you/dev/ai-agent-bridge/bin/aab.mjs", "mcp"]
+      "args": ["/opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs", "mcp"]
     }
   }
 }
@@ -128,18 +130,17 @@ clients not covered yet.
 ```toml
 [mcp_servers.aab]
 command = "/opt/homebrew/bin/node"
-args = ["/Users/you/dev/ai-agent-bridge/bin/aab.mjs", "mcp"]
+args = ["/opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs", "mcp"]
 startup_timeout_sec = 20
 ```
 
 **Claude Code**
 
 ```bash
-claude mcp add --scope user aab /opt/homebrew/bin/node /Users/you/dev/ai-agent-bridge/bin/aab.mjs mcp
+claude mcp add --scope user aab /opt/homebrew/bin/node /opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs mcp
 ```
 
-**EasyMint** — `<EASYMINT_HOME>/agent/mcp.json` (defaults to `~/.easymint/agent/mcp.json`; if the legacy
-`~/.easymint/mcp.json` still holds entries, that file is updated instead so nothing gets shadowed)
+**EasyMint** — `<EASYMINT_HOME>/agent/mcp.json` (defaults to `~/.easymint/agent/mcp.json`; if the new file is missing or invalid and the legacy `<EASYMINT_HOME>/mcp.json` holds entries, the legacy file is used)
 
 ```json
 {
@@ -147,7 +148,7 @@ claude mcp add --scope user aab /opt/homebrew/bin/node /Users/you/dev/ai-agent-b
     "aab": {
       "type": "stdio",
       "command": "/opt/homebrew/bin/node",
-      "args": ["/Users/you/dev/ai-agent-bridge/bin/aab.mjs", "mcp"],
+      "args": ["/opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs", "mcp"],
       "description": "Read another AI coding tool's session"
     }
   }
@@ -166,13 +167,14 @@ claude mcp add --scope user aab /opt/homebrew/bin/node /Users/you/dev/ai-agent-b
         transport: stdio
         command: "/opt/homebrew/bin/node"
         args:
-          - "/Users/you/dev/ai-agent-bridge/bin/aab.mjs"
+          - "/opt/homebrew/lib/node_modules/@tianemon/ai-agent-bridge/bin/aab.mjs"
           - mcp
 ```
 
 Restart the desktop app afterwards — profiles are read at process start.
 
 Tools: `session_latest`, `session_list`, `session_read`, `session_grep`, `session_agents`.
+After registration or upgrade, quit and restart the MCP client to reload its tool list and descriptions.
 
 ### WorkBuddy needs one manual confirmation
 
@@ -215,8 +217,7 @@ aab grep "paths-ignore" --agent claude --limit 3   # hits carry session id and t
 aab rule                                 # standing rule to paste into CLAUDE.md / AGENTS.md
 ```
 
-A `grep` hit is labelled `turn N`, so the follow-up is `aab read --session <id> --turns N`. When the hit limit
-is reached the output suggests narrowing with `--agent` / `--since`; scanning goes newest activity first.
+`grep` scans the eight most recently active sessions after filtering. A hit is labelled `turn N`; `--limit` controls the number of hits (up to 20), not the number of sessions scanned. Narrow with `--agent` / `--since` and follow up with `aab read --session <id> --turns N`.
 
 ### Titles
 
@@ -227,14 +228,14 @@ Both the list and the session header carry a title. Sources:
 | Codex | `thread_name` in `<CODEX_HOME>/session_index.jsonl` | the file is appended to: one line per rename, so take the newest `updated_at` |
 | WorkBuddy / CodeBuddy | `sessions.title`, `sessions.custom_title` in the app's SQLite DB | `custom_title` wins; the row holds the current value |
 | Claude Code / EasyMint | no title store — the first real user prompt is used | n/a |
+| DeepSeek Harness | title in the project cache or session file; falls back to a user prompt | uses the title read from the source |
 
-The fallback title is collapsed to one line and skips image-only messages, so a session whose first message
-is an image has no title (the id still works).
+The fallback title is collapsed to one line and skips image-only messages. A session can have no title when no text prompt is available. WorkBuddy / CodeBuddy also fall back to a user prompt when SQLite is unavailable.
 
 `--known` accepts JSON (tool, project, session, turn range, time window). Explicit flags win over same-named
 fields; the MCP equivalents are `known` and `maxChars`.
 
-Output language: `AAB_LANG=zh|en`, otherwise `LC_ALL` / `LANG` (English by default). Conversation text is
+Output language: `AAB_LANG=zh|en`, otherwise `LC_ALL` / `LC_MESSAGES` / `LANG` (English by default). Conversation text is
 never translated — only the surrounding labels change.
 
 ### Making it deterministic: `aab rule`
@@ -252,13 +253,15 @@ calls (「查看 codex 会话」, 「接着继续做」) and states not to parse
 
 ## Scope
 
-The default is **this project**: the working directory resolved to its git root. `--scope` changes it:
+`latest`, `list`, and `grep` support `--scope`. When the current directory itself has a project marker or `--project` is supplied, the project path resolves to its git root. The home and aab directories are excluded from automatic detection. When no project is identified, the search covers the whole machine.
 
 | scope | Behaviour |
 |---|---|
-| `auto` (default) | this project first; falls back to the whole machine and says so in the output |
-| `project` | this project only; no fallback, errors if empty |
+| `auto` (default) | this project first; falls back to the whole machine if that source has no project sessions; `latest` reports the fallback |
+| `project` | restricts to the project when identified; otherwise searches globally, so pass `--project` to set an explicit boundary |
 | `global` | the whole machine |
+
+`read` uses `--project` or the project identified from the current directory. It does not support `--scope`, which the CLI silently ignores. To find a session by ID across projects, use `aab latest --session <id> --scope global --turns first:5`.
 
 ## Supported tools
 
@@ -272,8 +275,7 @@ The default is **this project**: the working directory resolved to its git root.
 | DeepSeek Harness | `<home>/.dsh/sessions/--<slug>--/session-<uuid>/session.v4.jsonl.zstd` | `DSH_HOME` |
 
 WorkBuddy and CodeBuddy share one writer (transcripts carry a `__codebuddyLocal` field), so one adapter covers
-both: `type:"message"` with `input_text` / `output_text` blocks, while `function_call`, `function_call_result`,
-`reasoning` and `file-history-snapshot` lines are skipped. WorkBuddy wraps the user prompt in a
+both: `type:"message"` with `input_text` / `output_text` blocks, while `function_call` supplies call information. Tool results, reasoning, and file snapshots are not returned as answers. WorkBuddy wraps the user prompt in a
 `<system-reminder>` envelope; the actual text is inside `<user_query>`.
 
 DeepSeek Harness writes **multi-frame zstd** (one frame per append; 69 frames for a single session here), so
@@ -313,22 +315,19 @@ Then register it in `LIST` in `src/registry.mjs`.
 
 ## Limits
 
-- **Session data is read-only.** It never writes another tool's data directory; the only writes are the MCP
-  configs (`install`, previewable).
+- **Session data is read-only.** `install` updates MCP configs and backups and writes `~/.aab/state.json` when needed; changes can be previewed.
 - A single session can reach tens of MB (87 MB measured here); only the selected final answers are returned.
-- Windows is untested. The directory-slug fallback assumes POSIX paths; the primary signal is the `cwd` read
-  from the file, so this only affects sessions whose header lacks one.
-- `grep` searches session records for keywords. Matching excerpts can include user input.
+- Global installation, MCP startup, and cross-drive install preview have been verified on Windows. Other scenarios have not been fully tested. The directory-slug fallback assumes POSIX paths; the primary signal is the `cwd` read from the file, so this affects sessions whose header lacks one.
+- `grep` searches session records for keywords. Matching excerpts can include user input or tool calls.
 - Only Chinese and English output. Every label goes through the `src/i18n.mjs` dictionary; in English mode a
   single Chinese string makes the tests fail. Adding a language means adding dictionary entries only.
 - WorkBuddy's trust confirmation cannot be automated; `aab doctor` only reports the state.
-- DeepSeek Harness needs the zstd support built into Node ≥ 22.15; older runtimes skip those sessions and
-  `aab doctor` says why.
+- DeepSeek Harness needs Node's built-in zstd, available from Node 22.15 in the 22.x line, 23.8 in the 23.x line, and in Node 24 and later major versions. Runtimes without it skip those sessions and `aab doctor` says why. [Node.js zlib documentation](https://nodejs.org/api/zlib.html)
 
 ## Maintaining
 
-Release and installation rules live in [`docs/RELEASING.md`](docs/RELEASING.md), with the short version in
-[`AGENTS.md`](AGENTS.md). Production runs the published package, not this checkout.
+Release and installation rules live in [`docs/RELEASING.md`](https://github.com/tianemon/ai-agent-bridge/blob/main/docs/RELEASING.md), with the short version in
+[`AGENTS.md`](https://github.com/tianemon/ai-agent-bridge/blob/main/AGENTS.md). Production runs the published package, not this checkout.
 
 ## License
 

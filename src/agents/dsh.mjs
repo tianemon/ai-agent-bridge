@@ -175,7 +175,7 @@ export function userTurnOf(o) {
 
 function index(project) {
   const out = [];
-  if (!zstd()) return out; // 没有原生 zstd（Node < 22.15）：这类会话读不了，别假装能读
+  if (!zstd()) return out; // 没有内置 zstd 时无法读取这类会话
   const base = path.join(root(), "sessions");
   let projects;
   try {
@@ -321,6 +321,6 @@ export default {
   userMarker: '"type":"user/message"',
   linesOf,
   grepSkip,
-  // 没有原生 zstd（Node < 22.15）时这类会话读不了，doctor 用它解释原因
+  // 没有内置 zstd 时无法读取这类会话，doctor 用它解释原因
   available: () => !!zstd(),
 };

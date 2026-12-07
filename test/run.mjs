@@ -15,7 +15,7 @@ import { parseTurns } from "../src/known.mjs";
 import { dropTomlSection, runtimeMode, verifyDshProfile } from "../src/install.mjs";
 import { validateDict } from "../src/i18n.mjs";
 import { grepSessions } from "../src/grep.mjs";
-import { latestTitlesFromIndex, userTurnOf as codexUserTurn } from "../src/agents/codex.mjs";
+import codexAdapter, { latestTitlesFromIndex, userTurnOf as codexUserTurn } from "../src/agents/codex.mjs";
 import { userTurnOf as claudeUserTurn } from "../src/agents/claude.mjs";
 import dshAdapter, { linesOf as dshLines } from "../src/agents/dsh.mjs";
 import zlib from "node:zlib";
@@ -41,6 +41,15 @@ function run(args, cwd = os.homedir()) {
 function check(name, fn) {
   try {
     results.push({ name, pass: true, detail: fn() });
+  } catch (e) {
+    results.push({ name, pass: false, detail: e.message });
+  }
+}
+
+/** 断言里有 await 的用这个：check 是同步的，async fn 会被记成 [object Promise] 而实际没验 */
+async function asyncCheck(name, fn) {
+  try {
+    results.push({ name, pass: true, detail: await fn() });
   } catch (e) {
     results.push({ name, pass: false, detail: e.message });
   }
@@ -439,7 +448,7 @@ check("list 里多段会话带段标记", () => {
   return `${withSegs.length}/${lines.length} 行带段标记`;
 });
 
-check("默认读取最新一轮，缺少答复时限制在该轮", () => {
+check("默认读取最新一轮，缺少结论时回落到最后一条进度", () => {
   const s = {
     agent: "codex", id: "x", cwd: "/tmp", files: [],
     turns: [
@@ -450,13 +459,71 @@ check("默认读取最新一轮，缺少答复时限制在该轮", () => {
   const latest = render(s);
   if (latest !== render(s, { turns: parseTurns("last:1") })) throw new Error("默认轮次与 last:1 不一致");
   if (!/第 2-2 轮|turns 2-2 of 2/.test(latest)) throw new Error(latest);
-  if (!/暂无最终答复|no final answer/.test(latest)) throw new Error(latest);
-  if (/已完成的答复|执行旁白|内部命令/.test(latest)) throw new Error(latest);
+  // 没有结论也不能装成"什么都没说"：最后一条进度要出现，且明确标注它不是结论
+  if (!latest.includes("执行旁白")) throw new Error(`进度被丢弃：${latest}`);
+  if (!/进度|progress note/.test(latest)) throw new Error(`未标注这是进度：${latest}`);
+  if (/已完成的答复|内部命令/.test(latest)) throw new Error(latest);
   const first = render(s, { turns: parseTurns("1") });
   if (!first.includes(s.turns[0].finals[0]) || /用户原文|执行旁白|内部命令/.test(first)) throw new Error(first);
   const limited = render(s, { turns: parseTurns("1"), maxChars: 200 });
   if (!/截断|clipped/.test(limited)) throw new Error(limited);
-  return "默认单轮、未收尾提示、指定轮次及字符上限";
+  return "默认单轮、进度回落与标注、指定轮次及字符上限";
+});
+
+check("整轮都没有任何 agent 文本时才说「暂无最终答复」", () => {
+  const s = {
+    agent: "codex", id: "x", cwd: "/tmp", files: [],
+    turns: [{ i: 1, user: "用户原文", finals: [], narration: [], timeline: [], tools: [{ name: "exec", target: "内部命令" }] }],
+  };
+  const out = render(s);
+  if (!/暂无最终答复|no final answer/.test(out)) throw new Error(out);
+  if (/进度|progress note/.test(out)) throw new Error(`空轮不该标进度：${out}`);
+  return "空轮仍走 noFinal";
+});
+
+check("timeline 按时间取最后一句：提问之后的进展不被丢", () => {
+  const s = {
+    agent: "codex", id: "x", cwd: "/tmp", files: [],
+    turns: [{
+      i: 1, user: "需求", finals: [], narration: ["提问", "真正的进展"],
+      timeline: [{ t: "提问", final: false }, { t: "真正的进展", final: false }],
+      tools: [],
+    }],
+  };
+  const out = render(s);
+  if (!out.includes("真正的进展")) throw new Error(`没取到最后一句：${out}`);
+  if (!/2 条进度|2 progress notes/.test(out)) throw new Error(`进度条数不对：${out}`);
+  // 结论在最后一条时按结论渲染，不加进度标注
+  const s2 = {
+    agent: "codex", id: "x", cwd: "/tmp", files: [],
+    turns: [{ i: 1, user: "需求", finals: ["结论"], narration: ["先说两句"], timeline: [{ t: "先说两句", final: false }, { t: "结论", final: true }], tools: [] }],
+  };
+  const out2 = render(s2);
+  if (!out2.includes("结论") || /进度|progress note/.test(out2)) throw new Error(out2);
+  return "最后一句是进度就标进度，是结论就按结论";
+});
+
+await asyncCheck("codex：带 questions 的 final_answer 是提问，不算结论", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aab-codex-ask-"));
+  const file = path.join(dir, "rollout.jsonl");
+  const rec = (item) => JSON.stringify({ type: "event_msg", payload: { type: "item_completed", item } });
+  fs.writeFileSync(file, [
+    rec({ type: "UserMessage", content: [{ type: "text", text: "做个视频" }] }),
+    rec({ type: "AgentMessage", phase: "commentary", content: [{ type: "text", text: "先读文档" }] }),
+    rec({ type: "AgentMessage", phase: "final_answer", content: [{ type: "text", text: "Key 存在哪？" }], questions: [{ title: "Key 存哪" }] }),
+    rec({ type: "AgentMessage", phase: "commentary", content: [{ type: "text", text: "补姿已生成，整片已导出" }] }),
+  ].join("\n") + "\n");
+  const { turns } = await codexAdapter.parse([{ file }]);
+  if (turns.length !== 1) throw new Error(`轮数不对：${turns.length}`);
+  const turn = turns[0];
+  if (turn.finals.length) throw new Error(`提问被当成了结论：${JSON.stringify(turn.finals)}`);
+  if (turn.timeline.length !== 3) throw new Error(`timeline 应记 3 条：${turn.timeline.length}`);
+  const out = render({ agent: "codex", id: "x", cwd: "/tmp", files: [], turns });
+  if (!out.includes("补姿已生成，整片已导出")) throw new Error(`没取到最后一句：${out}`);
+  if (!/进度|progress note/.test(out)) throw new Error(`未标注这是进度：${out}`);
+  if (out.includes("Key 存在哪？")) throw new Error(`把更早的提问当成了最后一句：${out}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return "提问降级为进度，最后一句按时间取";
 });
 
 check("TOML 段落能被完整摘掉（含重复）", () => {

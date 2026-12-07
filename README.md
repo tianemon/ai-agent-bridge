@@ -25,7 +25,7 @@ aab doctor                               # 检查会话来源和注册状态
 
 ## 按轮次读取
 
-`latest` 和 `read` 默认只返回所选会话最新一轮的最终答复。该轮还没有最终答复时，会明确标出。
+`latest` 和 `read` 默认只返回所选会话最新一轮**最后说的话**。这一轮以结论收尾就显示结论；最后一条是进度（含向用户提问）时，会显示它并标明「本轮最后一句是进度而非结论」及该轮进度条数。整轮没有任何 agent 文本时才提示暂无最终答复。
 
 | `--turns` | 读取范围 |
 |---|---|
@@ -36,7 +36,7 @@ aab doctor                               # 检查会话来源和注册状态
 | `from:30` | 从第 30 轮读到最后 |
 | `around:40±2` | 第 40 轮及前后各 2 轮 |
 
-MCP 的 `session_latest` 和 `session_read` 使用相同的 `turns` 写法。每轮显示适配器识别的最后一条答复文本。部分来源没有区分最终答复和进度消息的标记，最后一条文本也可能是进度。会话标题可能取自用户提问。
+MCP 的 `session_latest` 和 `session_read` 使用相同的 `turns` 写法。每轮显示按时间排在最后的那个 agent 文本。Codex 把「向用户提问」也标成 `final_answer`，aab 不把它当结论——提问之后的进展不会被丢。带进度标注的轮次不等于「这轮是空的」。会话标题可能取自用户提问。
 
 `first:N` 从第 1 轮读到第 N 轮。N 是正整数，超过总轮数时读到最后一轮。单轮默认最多 4200 字符，多轮默认最多 9000 字符；超出时保留头尾并标注截断，中间轮次可能被截去。可用 CLI 的 `--max-chars` 或 MCP 的 `maxChars` 调整上限（最高 20000 字符），也可分段读取。
 
@@ -297,7 +297,7 @@ export default {
     // → [{ id, cwd, model, files: [{ file, mtimeMs, size }] }]
   },
   async parse(files) {
-    // → { turns: [{ i, user, userTs, finals: [], narration: [], tools: [], files: [] }], compaction: [] }
+    // → { turns: [{ i, user, userTs, finals: [], narration: [], timeline: [], tools: [], files: [] }], compaction: [] }
   },
   userTurnOf(o) {},          // 一行是否开启新一轮：返回用户原文或 ""
   userMarker: '"role":"user"', // 廉价字面预筛：含它才值得 JSON.parse

@@ -135,7 +135,14 @@ async function parse(files) {
       if (it.type === "AgentMessage") {
         const t = textOf(it.content);
         if (!t) return;
-        (it.phase === "final_answer" ? cur.finals : cur.narration).push(t);
+        /* phase=final_answer 只说明"这一段 model turn 结束了"，不等于"这是结论"：
+         * 带 questions 的是 request_user_input_async 向用户提问，之后通常还有真正的进展。
+         * 把它算进 finals 会让"本轮结论"停在提问上（实测 01a250fc：3 条 final_answer 全是提问）。 */
+        const asked = Array.isArray(it.questions) && it.questions.length > 0;
+        const isFinal = it.phase === "final_answer" && !asked;
+        // timeline 记先后：finals/narration 两个数组会丢掉交错关系，取"最后一句"必须按时间。
+        cur.timeline.push({ t, final: isFinal });
+        (isFinal ? cur.finals : cur.narration).push(t);
         return;
       }
       if (it.type === "CommandExecution") {

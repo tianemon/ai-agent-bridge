@@ -24,7 +24,7 @@ After a global install the command is `aab` (alias `agent-bridge`). No dependenc
 
 ## Reading by turn
 
-`latest` and `read` return the final answer for the latest turn of the selected session by default. If the turn has no final answer yet, the output says so.
+`latest` and `read` return **the last thing said** in the latest turn of the selected session by default. If the turn ends with a final answer, that answer is shown. If its last message is a progress note (including a question asked to the user), that note is shown and labelled as progress, together with the number of progress notes in the turn. Only a turn with no agent text at all reports "no final answer".
 
 | `--turns` | Selection |
 |---|---|
@@ -35,7 +35,7 @@ After a global install the command is `aab` (alias `agent-bridge`). No dependenc
 | `from:30` | Turn 30 through the end |
 | `around:40±2` | Turn 40 and two turns on either side |
 
-The MCP tools `session_latest` and `session_read` accept the same `turns` syntax. Each turn displays the last answer text identified by its adapter. Some sources do not mark final answers separately from progress, so the last text may be progress. A session title can come from a user prompt.
+The MCP tools `session_latest` and `session_read` accept the same `turns` syntax. Each turn displays the agent text that comes last in time. Codex also labels "a question to the user" as `final_answer`; aab does not treat that as a conclusion, so progress made after a question is not dropped. A turn carrying a progress label is not an empty turn. A session title can come from a user prompt.
 
 `first:N` reads from turn 1 through turn N, where N is positive. It stops at the final turn if N exceeds the session length. The default limit is 4,200 characters for one turn and 9,000 for multiple turns. Clipped output preserves the beginning and end, so middle turns may be omitted. Adjust `--max-chars` for CLI or `maxChars` for MCP (up to 20,000 characters), or read smaller ranges.
 
@@ -304,7 +304,7 @@ export default {
     // → [{ id, cwd, model, files: [{ file, mtimeMs, size }] }]
   },
   async parse(files) {
-    // → { turns: [{ i, user, userTs, finals: [], narration: [], tools: [], files: [] }], compaction: [] }
+    // → { turns: [{ i, user, userTs, finals: [], narration: [], timeline: [], tools: [], files: [] }], compaction: [] }
   },
   userTurnOf(o) {},            // does a parsed line start a turn? return the user text or ""
   userMarker: '"role":"user"', // cheap literal prefilter: only parse when present

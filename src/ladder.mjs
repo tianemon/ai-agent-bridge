@@ -42,6 +42,28 @@ function header(s) {
   ].join("\n");
 }
 
+/**
+ * 一轮该显示什么。
+ *
+ * 优先按 timeline（解析时记下的先后顺序）取最后一条：finals/narration 两个数组会丢掉交错关系，
+ * 而"这一轮最后说了什么"必须按时间——提问之后往往还有真正的进展，只看 finals 会停在提问上。
+ * 没写 timeline 的适配器（claude / codebuddy / easymint / dsh）沿用 finals → narration → 空 的旧口径。
+ */
+function turnBody(turn) {
+  const timeline = turn.timeline ?? [];
+  if (timeline.length) {
+    const last = timeline[timeline.length - 1];
+    if (last.final) return tr("turn.final", { i: turn.i, text: last.t });
+    const progress = timeline.filter((e) => !e.final).length;
+    return tr("turn.progress", { i: turn.i, n: progress, text: last.t });
+  }
+  const finals = turn.finals ?? [];
+  if (finals.length) return tr("turn.final", { i: turn.i, text: finals[finals.length - 1] });
+  const narration = turn.narration ?? [];
+  if (narration.length) return tr("turn.progress", { i: turn.i, n: narration.length, text: narration[narration.length - 1] });
+  return tr("turn.final", { i: turn.i, text: tr("turn.noFinal") });
+}
+
 /** 默认读取最后一轮，显式区间沿用相同的输出格式。 */
 export function renderTurns(s, turns = { last: 1 }, { maxChars } = {}) {
   const total = s.turns.length;
@@ -65,9 +87,7 @@ export function renderTurns(s, turns = { last: 1 }, { maxChars } = {}) {
   if (!picked.length) return tr("rng.none", { from, to, total });
 
   const budget = clampInt(maxChars, 200, 20000, picked.length === 1 ? 4200 : 9000);
-  const body = picked
-    .map((turn) => tr("turn.final", { i: turn.i, text: turn.finals.at(-1) || tr("turn.noFinal") }))
-    .join("\n\n");
+  const body = picked.map(turnBody).join("\n\n");
 
   return [header(s), "", tr("rng.head", { from, to, total }), clip(body, budget)].join("\n");
 }

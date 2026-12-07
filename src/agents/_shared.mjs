@@ -75,7 +75,9 @@ export function looksInjected(t) {
 }
 
 export function newTurn(i) {
-  return { i, user: "", userTs: "", finals: [], narration: [], tools: [], files: [] };
+  // timeline 保留先后顺序：finals / narration 两个数组会丢掉交错关系，
+  // 而"本轮最后说了什么"必须按时间取（提问之后往往还有真正的进展）。
+  return { i, user: "", userTs: "", finals: [], narration: [], timeline: [], tools: [], files: [] };
 }
 
 /**

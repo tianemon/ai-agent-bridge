@@ -86,7 +86,9 @@ const TOOLS = [
       `「看看 claude 那边做到哪了」「接着 codex 最新会话继续做」「继续上一个会话」「接手之前的活」都走这个。` +
       'Use this for "read the latest codex session", "read the workbuddy session", "where did claude get to", ' +
       '"pick up what the other tool was doing", "continue where codex left off". ' +
-      "Returns the last answer text for selected turns; some sources do not mark final answers separately from progress. Omit turns for just the latest turn. " +
+      "Returns the last thing said in the selected turns. A turn whose last message is a progress note rather than a final answer " +
+      "is labelled as such (and its progress count given) — do not read that label as \"the turn is empty\". " +
+      "Omit turns for just the latest turn. " +
       "If the user names a tool, pass agent=<tool>; if the session id is known, use session_read.",
     inputSchema: {
       type: "object",

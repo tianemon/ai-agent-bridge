@@ -1,6 +1,6 @@
 {
   "name": "@tianemon/ai-agent-bridge",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Read another AI coding tool's session — read final answers for the turns you select.",
   "type": "module",
   "bin": {
@@ -8,6 +8,14 @@
     "agent-bridge": "bin/aab.mjs"
   },
   "main": "./src/registry.mjs",
+  "exports": {
+    ".": "./src/registry.mjs",
+    "./registry": "./src/registry.mjs",
+    "./session": "./src/session.mjs",
+    "./ladder": "./src/ladder.mjs",
+    "./package.json": "./package.json",
+    "./*": "./*"
+  },
   "files": [
     "bin",
     "src",
